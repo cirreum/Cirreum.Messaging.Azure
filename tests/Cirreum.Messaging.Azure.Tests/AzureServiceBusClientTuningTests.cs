@@ -10,8 +10,7 @@ public class AzureServiceBusClientTuningTests {
 
 	private static AzureServiceBusClient CreateClient() {
 		var inner = new ServiceBusClient(TestConnectionString);
-		var cache = new MemoryCache(new MemoryCacheOptions());
-		return new AzureServiceBusClient(inner, cache);
+		return new AzureServiceBusClient(inner);
 	}
 
 	[Fact]

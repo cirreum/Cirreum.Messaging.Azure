@@ -85,9 +85,12 @@ public sealed class OrderQueueService(
 	public async Task ProcessOneAsync(CancellationToken ct) {
 		var received = await client.UseQueueReceiver("orders.pending.v1")
 			.ReceiveMessageAsync(cancellationToken: ct);
+		if (received is null) {
+			return; // no message
+		}
 		var order = JsonSerializer.Deserialize<Order>(received.ContentString);
 		// ... handle ...
-		await received.CompleteMessageAsync(ct); // or Abandon / Defer / DeadLetter
+		await received.CompleteMessageAsync(ct); // or Abandon / DeadLetter
 	}
 }
 ```

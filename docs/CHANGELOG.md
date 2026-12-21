@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- Targets `net11.0` only. `net10.0` applications stay on 2.x. See [MIGRATION-v3.md](MIGRATION-v3.md).
+- Implements the `Cirreum.Messaging` 3.0 contract: `DeferMessageAsync` is gone; use `UseClient<ServiceBusClient>`.
+
+### Added
+
+- `Subject` on received and peeked messages: an empty string when the message has none.
+
+### Fixed
+
+- A receiver a consumer streams from is no longer closed under it after 30 minutes. Senders and receivers were kept in a
+  memory cache with a sliding expiration and closed on eviction, so the stream threw `ObjectDisposedException`. They now
+  live as long as the client.
+- Two instances with the same queue or topic name no longer share a sender or receiver. The cache was shared, so the
+  second instance talked to the namespace of the first.
+- `ReceiveMessageAsync` and `PeekMessageAsync` return null when there is no message. They returned a wrapper around null.
+- Each instance has its own health result. A second instance reported the first one's cached result. A cancelled health
+  check no longer releases a lock it never took.
+
+### Changed
+
+- Broker tests against the Service Bus emulator cover send, receive, peek, complete, abandon, dead-letter, streams,
+  topics and the round trip of system and application properties. The suite starts the emulator with Docker, or uses
+  the one `SERVICEBUS_TEST_CONNECTION` names.
+
 ## [2.0.3] - 2026-12-14
 
 ### Updated

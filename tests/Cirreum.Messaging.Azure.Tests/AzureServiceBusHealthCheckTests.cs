@@ -22,6 +22,7 @@ public class AzureServiceBusHealthCheckTests {
 		AzureServiceBusHealthCheckOptions options,
 		bool isProduction = false) {
 		return new AzureServiceBusHealthCheck(
+			"default",
 			client,
 			isProduction,
 			new MemoryCache(new MemoryCacheOptions()),

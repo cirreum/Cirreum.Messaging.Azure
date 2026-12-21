@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 /// Azure ServiceBus Health Check
 /// </summary>
 internal class AzureServiceBusHealthCheck(
+	string serviceKey,
 	IMessagingClient client,
 	bool isProduction,
 	IMemoryCache memoryCache,
@@ -19,7 +20,7 @@ internal class AzureServiceBusHealthCheck(
   , IDisposable {
 
 
-	private readonly string _cacheKey = $"_azure_servicebus_health_{client.GetType().Name}";
+	private readonly string _cacheKey = $"_azure_servicebus_health_{serviceKey}";
 	private readonly TimeSpan _cacheDuration = options.CachedResultTimeout ?? TimeSpan.FromSeconds(60);
 	private readonly TimeSpan _failureCacheDuration = TimeSpan.FromSeconds(Math.Max(35, (options.CachedResultTimeout ?? TimeSpan.FromSeconds(60)).TotalSeconds / 2));
 	private readonly bool _cacheDisabled = (options.CachedResultTimeout is null || options.CachedResultTimeout.Value.TotalSeconds == 0);
@@ -37,9 +38,9 @@ internal class AzureServiceBusHealthCheck(
 			return cachedResult;
 		}
 
-		try {
+		await this._semaphore.WaitAsync(cancellationToken);
 
-			await this._semaphore.WaitAsync(cancellationToken);
+		try {
 
 			// Double-check after acquiring semaphore
 			if (memoryCache.TryGetValue(this._cacheKey, out cachedResult)) {

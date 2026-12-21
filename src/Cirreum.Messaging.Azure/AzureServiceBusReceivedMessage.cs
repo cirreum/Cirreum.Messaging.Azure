@@ -26,6 +26,7 @@ internal abstract class AzureServiceBusReceivedMessage(
 	public string ContentType => this.message.ContentType ?? string.Empty;
 	public string CorrelationId => this.message.CorrelationId ?? string.Empty;
 	public string ReplyTo => this.message.ReplyTo ?? string.Empty;
+	public string Subject => this.message.Subject ?? string.Empty;
 
 
 	// receivable message

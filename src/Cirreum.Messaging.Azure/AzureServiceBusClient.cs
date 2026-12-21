@@ -1,31 +1,32 @@
 ﻿namespace Cirreum.Messaging;
 
 using Azure.Messaging.ServiceBus;
-using Microsoft.Extensions.Caching.Memory;
 using System;
 using System.Collections.Concurrent;
 using System.Threading.Tasks;
 
 internal sealed class AzureServiceBusClient(
-	ServiceBusClient client,
-	IMemoryCache cache,
-	int cacheTimeout = 30)
+	ServiceBusClient client)
 	: IMessagingClient
 	, IAsyncDisposable {
 
-	// Cache Control
 	private const string Queue_Sender_Prefix = "sender_queue_";
 	private const string Queue_Receiver_Prefix = "receiver_queue_";
 	private const string Topic_Sender_Prefix = "sender_topic_";
 	private const string Subscription_Receiver_Prefix = "receiver_subscription_";
-	private readonly TimeSpan _senderReceiverTimeout = TimeSpan.FromMinutes(cacheTimeout);
-	private readonly ConcurrentDictionary<string, byte> _cacheKeys = [];
 
-	// Receiver tuning is creation-time-only, and receivers are cached by name — so the
+	// Senders and receivers live as long as this client, as Azure recommends: a receiver that a consumer streams from
+	// must not be closed under it. Each client has its own, so two instances never share one.
+	private readonly ConcurrentDictionary<string, Lazy<IAsyncDisposable>> _entities = new(StringComparer.Ordinal);
+	private volatile bool _disposed;
+
+	// Receiver tuning is creation-time-only, and receivers are kept by name — so the
 	// tuning recorded at a name's first request is that name's identity for the client's
-	// lifetime (deliberately surviving cache eviction), and later requests must agree
-	// rather than silently receiving an instance tuned differently than they asked.
+	// lifetime, and later requests must agree rather than silently receiving an instance
+	// tuned differently than they asked.
 	private readonly ConcurrentDictionary<string, ReceiverTuning?> _receiverTunings = [];
+
+	internal int EntityCount => this._entities.Count;
 
 	private void EnsureConsistentTuning(string cacheKey, string display, ReceiverTuning? requested) {
 		var normalized = requested is { IsEmpty: true } ? null : requested;
@@ -34,33 +35,23 @@ internal sealed class AzureServiceBusClient(
 			throw new InvalidOperationException(
 				$"Receiver '{display}' was already requested with different tuning " +
 				$"(first: {Describe(recorded)}; now: {Describe(normalized)}). Receivers are " +
-				"cached by name and tuning applies at creation only, so every request for " +
+				"kept by name and tuning applies at creation only, so every request for " +
 				"the same receiver must carry the same tuning.");
 		}
 	}
 
 	private static string Describe(ReceiverTuning? tuning) =>
 		tuning is null ? "none" : $"PrefetchCount={tuning.PrefetchCount?.ToString() ?? "broker default"}";
-	private T GetOrCreateCachedClient<T>(string cacheKey, Func<T> factory) where T : IAsyncDisposable {
-		_cacheKeys.TryAdd(cacheKey, 0);
-		return cache.GetOrCreate(cacheKey, entry => {
-			entry.SlidingExpiration = _senderReceiverTimeout;
-			entry.RegisterPostEvictionCallback(async (key, value, reason, state) => {
-				if (value is T disposable) {
-					await disposable.DisposeAsync();
-				}
-			});
-			return factory();
-		})!;
+	private T GetOrCreate<T>(string key, Func<T> factory) where T : class, IAsyncDisposable {
+		ObjectDisposedException.ThrowIf(this._disposed, this);
+		return (T)this._entities.GetOrAdd(key, _ => new Lazy<IAsyncDisposable>(() => factory())).Value;
 	}
 
-	// Cleanup!
-	/// <inheritdoc/>
 	public async ValueTask DisposeAsync() {
-		foreach (var key in _cacheKeys.Keys) {
-			if (cache.TryGetValue(key, out var value) && value is IAsyncDisposable disposer) {
-				cache.Remove(key);  // Explicitly remove from cache
-				await disposer.DisposeAsync();
+		this._disposed = true;
+		foreach (var key in this._entities.Keys) {
+			if (this._entities.TryRemove(key, out var entity) && entity.IsValueCreated) {
+				await entity.Value.DisposeAsync();
 			}
 		}
 	}
@@ -86,7 +77,7 @@ internal sealed class AzureServiceBusClient(
 	/// <inheritdoc/>
 	public IMessagingQueueSender UseQueueSender(string queue) {
 		ArgumentException.ThrowIfNullOrEmpty(queue);
-		var sender = this.GetOrCreateCachedClient(
+		var sender = this.GetOrCreate(
 			Queue_Sender_Prefix + queue,
 			() => client.CreateSender(queue));
 		return new AzureServiceBusQueueSender(queue, sender);
@@ -105,7 +96,7 @@ internal sealed class AzureServiceBusClient(
 		ArgumentException.ThrowIfNullOrEmpty(queue);
 		var cacheKey = Queue_Receiver_Prefix + queue;
 		this.EnsureConsistentTuning(cacheKey, $"queue:{queue}", tuning);
-		var receiver = this.GetOrCreateCachedClient(
+		var receiver = this.GetOrCreate(
 			cacheKey,
 			() => CreateReceiverOptions(tuning) is { } options
 				? client.CreateReceiver(queue, options)
@@ -120,7 +111,7 @@ internal sealed class AzureServiceBusClient(
 	/// <inheritdoc/>
 	public IMessagingTopicSender UseTopic(string topic) {
 		ArgumentException.ThrowIfNullOrEmpty(topic);
-		var sender = this.GetOrCreateCachedClient(
+		var sender = this.GetOrCreate(
 			Topic_Sender_Prefix + topic,
 			() => client.CreateSender(topic));
 		return new AzureServiceBusTopicSender(topic, sender);
@@ -140,7 +131,7 @@ internal sealed class AzureServiceBusClient(
 		ArgumentException.ThrowIfNullOrEmpty(subscription);
 		var cacheKey = $"{Subscription_Receiver_Prefix}{topic}_{subscription}";
 		this.EnsureConsistentTuning(cacheKey, $"subscription:{topic}/{subscription}", tuning);
-		var receiver = this.GetOrCreateCachedClient(
+		var receiver = this.GetOrCreate(
 			cacheKey,
 			() => CreateReceiverOptions(tuning) is { } options
 				? client.CreateReceiver(topic, subscription, options)

@@ -21,9 +21,9 @@ internal sealed class AzureServiceBusSubscriptionReceiver(
 
 	// Peek
 
-	public async Task<IMessagingSubscriptionPeekedMessage> PeekMessageAsync(CancellationToken cancellationToken = default) {
+	public async Task<IMessagingSubscriptionPeekedMessage?> PeekMessageAsync(CancellationToken cancellationToken = default) {
 		var msg = await receiver.PeekMessageAsync(cancellationToken: cancellationToken);
-		return new AzureServiceBusSubscriptionPeekedMessage(topic, subscription, msg);
+		return msg is null ? null : new AzureServiceBusSubscriptionPeekedMessage(topic, subscription, msg);
 	}
 	public async Task<IReadOnlyList<IMessagingSubscriptionPeekedMessage>> PeekMessagesAsync(int maxMessages, CancellationToken cancellationToken = default) {
 		var msgs = await receiver.PeekMessagesAsync(maxMessages, cancellationToken: cancellationToken);
@@ -37,9 +37,9 @@ internal sealed class AzureServiceBusSubscriptionReceiver(
 
 	// Receive
 
-	public async Task<IMessagingSubscriptionReceivedMessage> ReceiveMessageAsync(TimeSpan? maxWaitTime = null, CancellationToken cancellationToken = default) {
+	public async Task<IMessagingSubscriptionReceivedMessage?> ReceiveMessageAsync(TimeSpan? maxWaitTime = null, CancellationToken cancellationToken = default) {
 		var msg = await receiver.ReceiveMessageAsync(maxWaitTime, cancellationToken);
-		return new AzureServiceBusSubscriptionReceivedMessage(topic, subscription, receiver, msg);
+		return msg is null ? null : new AzureServiceBusSubscriptionReceivedMessage(topic, subscription, receiver, msg);
 	}
 	public async IAsyncEnumerable<IMessagingSubscriptionReceivedMessage> ReceiveMessagesStreamAsync([EnumeratorCancellation] CancellationToken cancellationToken = default) {
 		await foreach (var msg in receiver.ReceiveMessagesAsync(cancellationToken)) {

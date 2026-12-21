@@ -17,12 +17,6 @@ internal abstract class AzureServiceBusCompletableMessage(
 		}
 		return receiver.AbandonMessageAsync(message, null, cancellationToken);
 	}
-	public Task DeferMessageAsync(CancellationToken cancellationToken = default) {
-		if (message is null) {
-			throw new InvalidOperationException($"The underlying {nameof(ServiceBusMessage)} is null and cannot be deferred.");
-		}
-		return receiver.DeferMessageAsync(message, null, cancellationToken);
-	}
 	public Task RenewLockAsync(CancellationToken cancellationToken = default) {
 		if (message is null) {
 			throw new InvalidOperationException($"The underlying {nameof(ServiceBusMessage)} is null and cannot be renewed.");

@@ -1,17 +1,16 @@
 namespace Cirreum.Messaging.Tests;
 
 using Azure.Messaging.ServiceBus;
-using Microsoft.Extensions.Caching.Memory;
 
 public class AzureServiceBusClientTests {
 
 	private const string TestConnectionString =
 		"Endpoint=sb://unit-tests.servicebus.windows.net/;SharedAccessKeyName=test;SharedAccessKey=dGVzdEtleQ==";
 
-	private static (AzureServiceBusClient Client, ServiceBusClient Inner, MemoryCache Cache) CreateClient() {
+	private static (AzureServiceBusClient Client, ServiceBusClient Inner, AzureServiceBusClient Cache) CreateClient() {
 		var inner = new ServiceBusClient(TestConnectionString);
-		var cache = new MemoryCache(new MemoryCacheOptions());
-		return (new AzureServiceBusClient(inner, cache), inner, cache);
+		var client = new AzureServiceBusClient(inner);
+		return (client, inner, client);
 	}
 
 	[Theory]
@@ -35,11 +34,11 @@ public class AzureServiceBusClientTests {
 		client.UseQueueSender("orders.v1");
 		client.UseQueueSender("orders.v1");
 
-		cache.Count.Should().Be(1);
+		cache.EntityCount.Should().Be(1);
 
 		client.UseQueueSender("invoices.v1");
 
-		cache.Count.Should().Be(2);
+		cache.EntityCount.Should().Be(2);
 	}
 
 	[Fact]
@@ -51,7 +50,7 @@ public class AzureServiceBusClientTests {
 		client.UseTopic("notices.v1");
 		client.UseSubscription("notices.v1", "api-head");
 
-		cache.Count.Should().Be(4);
+		cache.EntityCount.Should().Be(4);
 	}
 
 	[Fact]
@@ -81,11 +80,11 @@ public class AzureServiceBusClientTests {
 		var (client, _, cache) = CreateClient();
 		client.UseQueueSender("orders.v1");
 		client.UseTopic("notices.v1");
-		cache.Count.Should().Be(2);
+		cache.EntityCount.Should().Be(2);
 
 		await client.DisposeAsync();
 
-		cache.Count.Should().Be(0);
+		cache.EntityCount.Should().Be(0);
 	}
 
 }

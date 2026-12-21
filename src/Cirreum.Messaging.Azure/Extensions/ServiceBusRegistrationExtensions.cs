@@ -47,13 +47,10 @@ internal static class ServiceBusRegistrationExtensions {
 
 		var connectionString = settings.ConnectionString ?? "";
 		var useCredentials = !connectionString.Contains("endpoint=", StringComparison.OrdinalIgnoreCase);
-		var cache = serviceProvider.GetRequiredService<IMemoryCache>();
-
 		return new AzureServiceBusClient(
 			useCredentials
 			? new ServiceBusClient(settings.ConnectionString, settings.GetCredential(), settings.ClientOptions)
-			: new ServiceBusClient(settings.ConnectionString, settings.ClientOptions),
-			cache);
+			: new ServiceBusClient(settings.ConnectionString, settings.ClientOptions));
 
 	}
 
@@ -95,7 +92,7 @@ internal static class ServiceBusRegistrationExtensions {
 		var env = serviceProvider.GetRequiredService<IHostEnvironment>();
 		var cache = serviceProvider.GetRequiredService<IMemoryCache>();
 		var client = serviceProvider.GetRequiredKeyedService<IMessagingClient>(serviceKey);
-		return new AzureServiceBusHealthCheck(client, env.IsProduction(), cache, settings.HealthOptions ?? new());
+		return new AzureServiceBusHealthCheck(serviceKey, client, env.IsProduction(), cache, settings.HealthOptions ?? new());
 	}
 
 }

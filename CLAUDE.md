@@ -12,10 +12,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Structure
 
-This is a .NET 10.0 class library — the Azure Service Bus provider for the Cirreum Messaging track (implements the `Cirreum.Messaging` broker abstractions):
+This is a .NET 11.0 class library — the Azure Service Bus provider for the Cirreum Messaging track (implements the `Cirreum.Messaging` broker abstractions):
 
 - `src/Cirreum.Messaging.Azure/` - Main library containing the Azure Service Bus implementation
-- `tests/Cirreum.Messaging.Azure.Tests/` - Unit tests (mapping, caching, health checks, DI composition; broker-free)
+- `tests/Cirreum.Messaging.Azure.Tests/` - Unit tests (mapping, client, health checks, DI composition) and broker tests against the Service Bus emulator (`ServiceBusEmulatorTests`): the fixture starts the emulator and SQL Edge with Docker on a private network and removes them afterwards, or uses `SERVICEBUS_TEST_CONNECTION`; the emulator's queue and topic are in `EmulatorConfig.json` (lock durations must be at least one minute)
 - `build/` - MSBuild configuration files for packaging, versioning, and CI/CD
 - `docs/` - CHANGELOG (Keep a Changelog 1.1.0) and BACKLOG (deferred work)
 - `.github/workflows/publish.yml` - Automated NuGet publishing workflow
@@ -29,7 +29,7 @@ This is a .NET 10.0 class library — the Azure Service Bus provider for the Cir
 - Connection resolution order: `Name` via `ConnectionStrings` (incl. Key Vault-backed config) → inline `ConnectionString` → fully qualified namespace value connects with `DefaultAzureCredential`
 
 **Key Components**:
-- `AzureServiceBusClient`: Main client wrapper with caching for senders/receivers (30min sliding expiration)
+- `AzureServiceBusClient`: Main client wrapper; keeps its senders and receivers for its own lifetime, one set per instance
 - `IMessagingClient` abstraction (from `Cirreum.Messaging`): queue, topic, and subscription factories plus `UseClient<T>` native escape hatch
 - Health checks: validation for queues, topics, and subscriptions with configurable caching
 - Configuration: `AzureServiceBusInstanceSettings` with connection settings and client options
@@ -37,12 +37,11 @@ This is a .NET 10.0 class library — the Azure Service Bus provider for the Cir
 **Messaging Patterns**:
 - **Queues**: Point-to-point via `UseQueue` / `UseQueueSender` / `UseQueueReceiver`
 - **Topics/Subscriptions**: Pub/sub via `UseTopic` / `UseSubscription`
-- **Message model**: `OutboundMessage` on the send side; on the receive side the `AzureServiceBus*ReceivedMessage` / `*PeekedMessage` wrappers expose content, properties, and the broker ack model (`Complete` / `Abandon` / `Defer` / `DeadLetter` / `RenewLock`)
+- **Message model**: `OutboundMessage` on the send side; on the receive side the `AzureServiceBus*ReceivedMessage` / `*PeekedMessage` wrappers expose content, properties, and the broker ack model (`Complete` / `Abandon` / `DeadLetter` / `RenewLock`); deferral is reached through `UseClient<ServiceBusClient>`
 
 **Caching Strategy**:
-- Senders/receivers cached for 30 minutes with automatic disposal
-- Health check results cached (60s success, 30s failure) with jitter
-- Memory-efficient cleanup via post-eviction callbacks
+- Senders/receivers are kept for the client's lifetime and closed when it is disposed; a receiver a consumer streams from is never closed under it
+- Health check results cached per instance (60s success, 30s failure) with jitter
 
 ## Dependencies
 
@@ -56,7 +55,7 @@ Managed in `src/Cirreum.Messaging.Azure/Cirreum.Messaging.Azure.csproj` (see the
 ## Code Conventions
 
 Based on `.editorconfig`:
-- **Target Framework**: .NET 10.0 with latest C# language version
+- **Target Framework**: .NET 11.0 with latest C# language version
 - **Nullable**: Enabled throughout
 - **Tabs**: 4-space indentation with tabs
 - **Usings**: Inside namespace, implicit usings enabled

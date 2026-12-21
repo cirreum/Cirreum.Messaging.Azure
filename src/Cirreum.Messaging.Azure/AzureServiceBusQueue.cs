@@ -25,7 +25,7 @@ internal sealed class AzureServiceBusQueue(
 
 	// Peek Messages
 
-	public Task<IMessagingQueuePeekedMessage> PeekMessageAsync(CancellationToken cancellationToken = default) {
+	public Task<IMessagingQueuePeekedMessage?> PeekMessageAsync(CancellationToken cancellationToken = default) {
 		return receiver.PeekMessageAsync(cancellationToken);
 	}
 	public Task<IReadOnlyList<IMessagingQueuePeekedMessage>> PeekMessagesAsync(int maxMessages, CancellationToken cancellationToken = default) {
@@ -35,7 +35,7 @@ internal sealed class AzureServiceBusQueue(
 
 	// Receive Messages
 
-	public Task<IMessagingQueueReceivedMessage> ReceiveMessageAsync(TimeSpan? maxWaitTime = null, CancellationToken cancellationToken = default) {
+	public Task<IMessagingQueueReceivedMessage?> ReceiveMessageAsync(TimeSpan? maxWaitTime = null, CancellationToken cancellationToken = default) {
 		return receiver.ReceiveMessageAsync(maxWaitTime, cancellationToken);
 	}
 	public Task<IReadOnlyList<IMessagingQueueReceivedMessage>> ReceiveMessagesAsync(int maxMessages, TimeSpan? maxWaitTime = null, CancellationToken cancellationToken = default) {
